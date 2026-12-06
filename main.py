@@ -24,6 +24,8 @@ byte for byte, the same on every run.
 import sys
 
 EMOJI = "\U0001faa6"  # HEADSTONE
+EXPECTED_CODEPOINT = 0x1FAA6
+EXPECTED_UTF8 = b"\xf0\x9f\xaa\xa6"  # the exact bytes HEADSTONE encodes to
 
 OUTPUT = "/output/entry.txt"
 
@@ -39,16 +41,39 @@ def _is_emoji(char):
     )
 
 
+def _is_pinned_emoji(text):
+    """True only when the text is exactly the chosen headstone.
+
+    The entry is pinned to one code point, not to any emoji: the judge
+    reads a single glyph, so a different emoji would be a different
+    entry. The UTF-8 bytes are checked too, so no encoding surprise
+    can swap the glyph under us.
+    """
+    return (
+        isinstance(text, str)
+        and len(text) == 1
+        and ord(text) == EXPECTED_CODEPOINT
+        and text.encode("utf-8") == EXPECTED_UTF8
+    )
+
+
 def gate_ok(text):
-    """True only when the text passes every gate rule."""
-    if not text or text != text.strip():
+    """True only when the text passes every gate rule.
+
+    Gate, in order: a non-empty string with no leading or trailing
+    whitespace, within the 1-to-280-character window, and exactly the
+    pinned headstone emoji — one code point, no words, no trailing
+    newline. The old dead branch (a strip-equality check that could
+    never fire after the whitespace check above it) is gone.
+    """
+    if not isinstance(text, str) or not text:
+        return False
+    if text != text.strip():
         return False
     if not 1 <= len(text) <= 280:
         return False
-    if text.strip() == "":
-        return False
     # The judge reads exactly one emoji and nothing else.
-    if len(text) != 1 or not _is_emoji(text):
+    if not _is_emoji(text[0]) or not _is_pinned_emoji(text):
         return False
     text.encode("utf-8")
     return True
@@ -63,9 +88,9 @@ def main():
         out.write(EMOJI)
     with open(dest, "rb") as out:
         saved = out.read()
-    if saved != EMOJI.encode("utf-8"):
-        raise SystemExit("saved bytes differ from the emoji")
-    print(f"{len(saved)} bytes -> {dest}")
+    if saved != EXPECTED_UTF8:
+        raise SystemExit("saved bytes differ from the pinned emoji")
+    print(f"{len(saved)} bytes -> {dest} (U+{EXPECTED_CODEPOINT:04X})")
     return 0
 
 
